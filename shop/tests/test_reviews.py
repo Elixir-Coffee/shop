@@ -3,12 +3,17 @@ from frappe.tests import IntegrationTestCase
 
 from shop.api import reviews as admin_reviews
 from shop.storefront import reviews
+from shop.tests.demo_data import uses_demo_data
 
 
+@uses_demo_data
 class TestReviews(IntegrationTestCase):
 	customer = "review-moderation@example.test"
 
 	def setUp(self):
+		# Drive keeps a per-user Drive Settings row named by email; a user deleted by an earlier
+		# run leaves it behind and the next insert collides on it.
+		frappe.db.delete("Drive Settings", {"name": self.customer})
 		if not frappe.db.exists("User", self.customer):
 			frappe.get_doc(
 				{"doctype": "User", "email": self.customer, "first_name": "Rev", "send_welcome_email": 0}
@@ -18,6 +23,7 @@ class TestReviews(IntegrationTestCase):
 	def remove_user(self):
 		frappe.set_user("Administrator")
 		frappe.delete_doc("User", self.customer, force=True, ignore_permissions=True)
+		frappe.db.delete("Drive Settings", {"name": self.customer})
 
 	def test_summary_shape(self):
 		result = reviews.get_reviews("ceramic-mug")
@@ -32,6 +38,7 @@ class TestReviews(IntegrationTestCase):
 		result = reviews.add_review("ceramic-mug", rating=4, title="Solid", review="Good mug.")
 		self.addCleanup(self.remove_reviews)
 		self.assertEqual(result["count"], before)
+		self.assertEqual(reviews.summaries(["ceramic-mug"])["ceramic-mug"]["count"], before)
 		self.assertTrue(result["held_for_approval"])
 		self.assertNotIn("Solid", [row["title"] for row in result["reviews"]])
 		self.assertEqual(self.mine()[0].status, "Pending")
