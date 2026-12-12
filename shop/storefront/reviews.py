@@ -11,7 +11,7 @@ def get_reviews(product: str, start: int = 0, limit: int = 10) -> dict:
 		frappe.throw(_("Product not found"), frappe.DoesNotExistError)
 	rows = frappe.get_all(
 		"Shop Review",
-		filters={"product": product},
+		filters={"product": product, "status": "Approved"},
 		fields=["reviewer_name", "rating", "title", "review", "verified", "creation"],
 		order_by="creation desc",
 		start=cint(start),
@@ -25,7 +25,9 @@ def get_reviews(product: str, start: int = 0, limit: int = 10) -> dict:
 
 
 def summary(product: str) -> dict:
-	ratings = frappe.get_all("Shop Review", filters={"product": product}, pluck="rating")
+	ratings = frappe.get_all(
+		"Shop Review", filters={"product": product, "status": "Approved"}, pluck="rating"
+	)
 	count = len(ratings)
 	average = round(sum(ratings) / count, 1) if count else 0
 	histogram = []
@@ -47,7 +49,7 @@ def summaries(products: list[str]) -> dict:
 		return {}
 	rows = frappe.get_all(
 		"Shop Review",
-		filters={"product": ["in", products]},
+		filters={"product": ["in", products], "status": "Approved"},
 		fields=["product", "rating"],
 	)
 	grouped = {}
@@ -77,10 +79,12 @@ def add_review(product: str, rating: int, title: str | None = None, review: str 
 			"reviewer_name": frappe.utils.get_fullname(frappe.session.user),
 			"user": frappe.session.user,
 			"verified": 1 if has_purchased(product) else 0,
+			# Every new or edited review is held until a Shop Manager approves it.
+			"status": "Pending",
 		}
 	)
 	doc.save(ignore_permissions=True) if existing else doc.insert(ignore_permissions=True)
-	return get_reviews(product)
+	return {**get_reviews(product), "held_for_approval": True}
 
 
 def enforce_review_limit():

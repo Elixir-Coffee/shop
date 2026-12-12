@@ -118,7 +118,7 @@ def reviews(email: str | None) -> list[dict]:
 	return frappe.get_all(
 		"Shop Review",
 		filters={"user": email},
-		fields=["product", "rating", "title", "creation"],
+		fields=["product", "rating", "title", "status", "creation"],
 		order_by="creation desc",
 		limit=10,
 	)

@@ -20,6 +20,12 @@
 			<div class="w-40">
 				<FormControl v-model="ratingFilter" type="select" :options="ratingOptions" />
 			</div>
+			<div class="w-40">
+				<FormControl v-model="statusFilter" type="select" :options="statusOptions" />
+			</div>
+			<span v-if="reviews.data?.pending" class="text-sm text-ink-gray-6">
+				{{ reviews.data.pending }} awaiting approval
+			</span>
 		</div>
 
 		<CatalogListState
@@ -44,6 +50,7 @@
 								<CatalogRatingStars :rating="row.rating" />
 								<span class="font-medium text-ink-gray-9">{{ row.title }}</span>
 								<Badge v-if="row.verified" theme="green" size="sm">Verified</Badge>
+								<Badge :theme="statusTheme[row.status] || 'gray'" size="sm">{{ row.status }}</Badge>
 							</div>
 							<p class="mt-1.5 line-clamp-2 text-p-base text-ink-gray-7">{{ row.review }}</p>
 							<div class="mt-2 flex items-center gap-2 text-sm text-ink-gray-5">
@@ -59,9 +66,17 @@
 								<span>{{ formatDate(row.posted_on) }}</span>
 							</div>
 						</div>
+						<div class="flex items-center gap-1">
+						<Button v-if="row.status !== 'Approved'" size="sm" @click="moderate(row, 'approve_review')">
+							Approve
+						</Button>
+						<Button v-if="row.status === 'Pending'" size="sm" @click="moderate(row, 'reject_review')">
+							Reject
+						</Button>
 						<Button variant="ghost" theme="red" @click="confirmDelete(row)">
 							<template #icon><LucideTrash2 class="size-4" /></template>
 						</Button>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -94,6 +109,7 @@ interface ReviewRow {
 	title: string
 	review: string
 	verified: number
+	status: string
 	posted_on: string
 }
 
@@ -101,12 +117,19 @@ const PAGE_SIZE = 20
 
 const productFilter = ref<{ label: string; value: string } | null>(null)
 const ratingFilter = ref('')
+const statusFilter = ref('')
 const start = ref(0)
 
 const ratingOptions = [
 	{ label: 'All ratings', value: '' },
 	...[5, 4, 3, 2, 1].map((n) => ({ label: `${n} star${n > 1 ? 's' : ''}`, value: String(n) })),
 ]
+
+const statusOptions = [
+	{ label: 'All statuses', value: '' },
+	...['Pending', 'Approved', 'Rejected'].map((v) => ({ label: v, value: v })),
+]
+const statusTheme: Record<string, string> = { Pending: 'orange', Approved: 'green', Rejected: 'red' }
 
 const products = createResource({
 	url: 'shop.api.products.get_products',
@@ -127,6 +150,7 @@ const reviews = createResource({
 	makeParams: () => ({
 		product: productFilter.value?.value || undefined,
 		rating: ratingFilter.value ? Number(ratingFilter.value) : undefined,
+		status: statusFilter.value || undefined,
 		start: start.value,
 		limit: PAGE_SIZE,
 	}),
@@ -135,7 +159,7 @@ const reviews = createResource({
 
 const rows = computed<ReviewRow[]>(() => reviews.data?.reviews || [])
 
-watch([productFilter, ratingFilter], () => {
+watch([productFilter, ratingFilter, statusFilter], () => {
 	start.value = 0
 	reviews.reload()
 })
@@ -148,6 +172,12 @@ function formatDate(date: string) {
 		month: 'short',
 		year: 'numeric',
 	})
+}
+
+async function moderate(row: ReviewRow, method: 'approve_review' | 'reject_review') {
+	await call(`shop.api.reviews.${method}`, { name: row.name })
+	toast.success(method === 'approve_review' ? 'Review approved' : 'Review rejected')
+	reviews.reload()
 }
 
 function confirmDelete(row: ReviewRow) {

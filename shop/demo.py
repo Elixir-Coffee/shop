@@ -271,6 +271,7 @@ def create_reviews():
 					"title": title,
 					"review": review,
 					"verified": 0 if offset == count - 1 else 1,
+					"status": "Approved",
 				}
 			).insert(ignore_permissions=True)
 

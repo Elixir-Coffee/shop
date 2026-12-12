@@ -442,7 +442,8 @@
 				title: data.get("title"),
 				review: data.get("review"),
 			});
-			window.location.reload();
+			form.reset();
+			showError("Thank you. Your review will appear once it has been approved.");
 		} catch (error) {
 			showError(error.message);
 			if (submit) submit.disabled = false;

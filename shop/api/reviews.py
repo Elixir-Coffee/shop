@@ -3,10 +3,16 @@ from frappe.utils import cint
 
 from shop.api import only_managers
 
+STATUSES = ("Pending", "Approved", "Rejected")
+
 
 @frappe.whitelist()
 def get_reviews(
-	product: str | None = None, rating: int | None = None, start: int = 0, limit: int = 20
+	product: str | None = None,
+	rating: int | None = None,
+	start: int = 0,
+	limit: int = 20,
+	status: str | None = None,
 ) -> dict:
 	only_managers()
 	filters = {}
@@ -14,10 +20,24 @@ def get_reviews(
 		filters["product"] = product
 	if rating:
 		filters["rating"] = cint(rating)
+	if status:
+		if status not in STATUSES:
+			frappe.throw("Invalid status")
+		filters["status"] = status
 	reviews = frappe.get_all(
 		"Shop Review",
 		filters=filters,
-		fields=["name", "product", "reviewer_name", "rating", "title", "review", "verified", "creation"],
+		fields=[
+			"name",
+			"product",
+			"reviewer_name",
+			"rating",
+			"title",
+			"review",
+			"verified",
+			"status",
+			"creation",
+		],
 		order_by="creation desc",
 		start=cint(start),
 		limit=min(cint(limit) or 20, 100),
@@ -31,6 +51,7 @@ def get_reviews(
 		"reviews": reviews,
 		"total": frappe.db.count("Shop Review", filters=filters),
 		"average": average_rating(),
+		"pending": frappe.db.count("Shop Review", {"status": "Pending"}),
 	}
 
 
@@ -44,7 +65,7 @@ def product_titles(products: set) -> dict:
 
 
 def average_rating() -> float:
-	ratings = frappe.get_all("Shop Review", pluck="rating")
+	ratings = frappe.get_all("Shop Review", filters={"status": "Approved"}, pluck="rating")
 	return round(sum(ratings) / len(ratings), 1) if ratings else 0
 
 
@@ -52,3 +73,21 @@ def average_rating() -> float:
 def delete_review(name: str) -> None:
 	only_managers()
 	frappe.delete_doc("Shop Review", name, ignore_permissions=True, force=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def approve_review(name: str) -> None:
+	only_managers()
+	set_status(name, "Approved")
+
+
+@frappe.whitelist(methods=["POST"])
+def reject_review(name: str) -> None:
+	only_managers()
+	set_status(name, "Rejected")
+
+
+def set_status(name: str, status: str) -> None:
+	doc = frappe.get_doc("Shop Review", name)
+	doc.status = status
+	doc.save()
