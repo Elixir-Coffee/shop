@@ -51,6 +51,8 @@ def get_reviews(
 		"reviews": reviews,
 		"total": frappe.db.count("Shop Review", filters=filters),
 		"average": average_rating(),
+		# The average is over published reviews, so the header counts those, not the filtered list.
+		"published": frappe.db.count("Shop Review", {"status": "Approved"}),
 		"pending": frappe.db.count("Shop Review", {"status": "Pending"}),
 	}
 

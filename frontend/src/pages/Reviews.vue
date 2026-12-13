@@ -2,10 +2,12 @@
 	<div class="mx-auto max-w-5xl px-6 py-8">
 		<div class="flex items-center justify-between">
 			<h1 class="text-xl font-semibold text-ink-gray-9">Reviews</h1>
-			<div v-if="reviews.data?.total" class="flex items-center gap-2 text-base text-ink-gray-7">
+			<div v-if="reviews.data?.published" class="flex items-center gap-2 text-base text-ink-gray-7">
 				<CatalogRatingStars :rating="reviews.data.average" />
 				<span class="font-medium text-ink-gray-9">{{ reviews.data.average }}</span>
-				<span class="text-ink-gray-5">from {{ reviews.data.total }} reviews</span>
+				<span class="text-ink-gray-5">
+					from {{ reviews.data.published }} published {{ reviews.data.published === 1 ? 'review' : 'reviews' }}
+				</span>
 			</div>
 		</div>
 

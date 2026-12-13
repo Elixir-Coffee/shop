@@ -24,6 +24,8 @@ class TestReviews(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		frappe.delete_doc("User", self.customer, force=True, ignore_permissions=True)
 		frappe.db.delete("Drive Settings", {"name": self.customer})
+		# remove_reviews commits, which makes the user permanent; commit its removal too.
+		frappe.db.commit()  # nosemgrep - test cleanup of a committed test user
 
 	def test_summary_shape(self):
 		result = reviews.get_reviews("ceramic-mug")
@@ -53,6 +55,15 @@ class TestReviews(IntegrationTestCase):
 			finally:
 				frappe.set_user("Administrator")
 			self.assertNotIn("Solid", shown, user)
+
+	def test_admin_header_counts_published_reviews_not_the_filtered_list(self):
+		reviews.add_review("ceramic-mug", rating=2, title="Held", review="x")
+		self.addCleanup(self.remove_reviews)
+		published = frappe.db.count("Shop Review", {"status": "Approved"})
+		result = admin_reviews.get_reviews(status="Pending")
+		self.assertEqual(result["total"], frappe.db.count("Shop Review", {"status": "Pending"}))
+		self.assertNotEqual(result["total"], published)
+		self.assertEqual(result["published"], published)
 
 	def test_rejected_review_is_not_shown_to_its_author(self):
 		reviews.add_review("ceramic-mug", rating=1, title="Nope", review="x")
