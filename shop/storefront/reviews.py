@@ -17,11 +17,34 @@ def get_reviews(product: str, start: int = 0, limit: int = 10) -> dict:
 		start=cint(start),
 		limit=min(cint(limit) or 10, 50),
 	)
+	if not cint(start):
+		rows = own_pending(product) + rows
 	for row in rows:
-		row.posted_on = format_date(row.creation, "MMM yyyy")
+		if not row.get("awaiting_approval"):
+			row.posted_on = format_date(row.creation, "MMM yyyy")
 		row.stars = "★" * row.rating + "☆" * (5 - row.rating)
 		del row["creation"]
 	return {"reviews": rows, **summary(product)}
+
+
+def own_pending(product: str) -> list:
+	"""The signed-in shopper's own review while it waits for approval, shown only to them.
+
+	It is never counted in the summary. Builder pages with page data are rendered per request
+	(no_cache), so one shopper's pending review is never served to another.
+	"""
+	if frappe.session.user in ("Guest", None):
+		return []
+	rows = frappe.get_all(
+		"Shop Review",
+		filters={"product": product, "user": frappe.session.user, "status": "Pending"},
+		fields=["reviewer_name", "rating", "title", "review", "verified", "creation"],
+		limit=1,
+	)
+	for row in rows:
+		row.awaiting_approval = 1
+		row.posted_on = _("Awaiting approval")
+	return rows
 
 
 def summary(product: str) -> dict:

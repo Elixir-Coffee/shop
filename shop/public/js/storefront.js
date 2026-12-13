@@ -442,8 +442,8 @@
 				title: data.get("title"),
 				review: data.get("review"),
 			});
-			form.reset();
-			showError("Thank you. Your review will appear once it has been approved.");
+			// The reloaded page shows the shopper their own review marked "Awaiting approval".
+			window.location.reload();
 		} catch (error) {
 			showError(error.message);
 			if (submit) submit.disabled = false;
