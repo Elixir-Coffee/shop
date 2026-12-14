@@ -1,9 +1,18 @@
 <template>
 	<div class="flex h-screen w-screen bg-surface-base">
 		<aside class="flex w-56 shrink-0 flex-col border-r border-outline-gray-1 bg-surface-menu-bar">
-			<div class="flex items-center gap-2 px-4 py-4">
-				<img src="/shop-logo.svg" alt="Shop" class="size-6 rounded" />
-				<span class="text-lg font-semibold text-ink-gray-9">Shop</span>
+			<div class="px-2 py-2">
+				<!-- The way back to Desk; the Shop admin has no Desk menu of its own (framework#437). -->
+				<Dropdown :options="appMenu">
+					<button
+						class="flex w-full items-center gap-2 rounded px-2 py-2 transition hover:bg-surface-gray-2"
+						aria-label="Shop menu"
+					>
+						<img src="/shop-logo.svg" alt="" class="size-6 rounded" />
+						<span class="flex-1 text-left text-lg font-semibold text-ink-gray-9">Shop</span>
+						<span class="lucide-chevron-down size-4 text-ink-gray-5" />
+					</button>
+				</Dropdown>
 			</div>
 			<div class="flex flex-col gap-0.5 px-2 pb-4">
 				<button
@@ -64,7 +73,10 @@
 import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { KeyboardShortcut } from 'frappe-ui'
+import { Dropdown, KeyboardShortcut } from 'frappe-ui'
+
+import LucideExternalLink from '~icons/lucide/external-link'
+import LucideLayoutGrid from '~icons/lucide/layout-grid'
 
 import AppCommandPalette from '@/components/AppCommandPalette.vue'
 import { session } from '@/stores/session'
@@ -72,6 +84,11 @@ import { navGroups } from '@/utils/navigation'
 
 const route = useRoute()
 const showCommandPalette = ref(false)
+
+const appMenu = [
+	{ label: 'Desk', icon: LucideLayoutGrid, onClick: () => (window.location.href = '/desk') },
+	{ label: 'View store', icon: LucideExternalLink, onClick: () => window.open('/', '_blank', 'noopener') },
+]
 
 const isActive = (item: { route: string }) => {
 	if (item.route === '/') return route.path === '/'

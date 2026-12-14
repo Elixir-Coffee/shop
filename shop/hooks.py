@@ -27,6 +27,11 @@ override_doctype_class = {
 	"Payment Request": "shop.overrides.payment_request.ShopPaymentRequest",
 }
 
+# The Item form links to its shop product, both ways in (framework#437).
+doctype_js = {"Item": "public/js/item.js"}
+
+override_doctype_dashboards = {"Item": "shop.item_dashboard.get_data"}
+
 after_install = "shop.install.after_install"
 after_migrate = "shop.install.after_migrate"
 

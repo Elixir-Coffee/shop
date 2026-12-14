@@ -19,13 +19,20 @@ interface ItemOption {
 	hasVariants: boolean
 }
 
+const props = defineProps<{ preselect?: string }>()
 const emit = defineEmits<{ picked: [ItemOption] }>()
 
 const selected = ref<ItemOption | null>(null)
 const options = ref<ItemOption[]>([])
 let timer: ReturnType<typeof setTimeout> | null = null
 
-onMounted(() => search(''))
+// The Item form's "Create shop product" button arrives with the item already chosen (framework#437).
+onMounted(async () => {
+	if (!props.preselect) return search('')
+	await load(props.preselect)
+	const match = options.value.find((option) => option.value === props.preselect)
+	if (match) pick(match)
+})
 
 function search(query: string) {
 	if (timer) clearTimeout(timer)

@@ -23,7 +23,7 @@
 					title="Item"
 					description="Pick the item you already sell in ERPNext."
 				>
-					<CatalogItemPicker @picked="onItemPicked" />
+					<CatalogItemPicker :preselect="preselectedItem" @picked="onItemPicked" />
 				</CatalogSection>
 
 				<CatalogSection title="Basics">
@@ -134,6 +134,17 @@
 				</CatalogSection>
 
 				<CatalogSection v-if="!isLink" title="Inventory">
+					<div v-if="isEdit && detail" class="mb-3 flex items-baseline justify-between gap-3">
+						<span class="text-sm text-ink-gray-6">Stock item</span>
+						<a
+							:href="`/desk/item/${encodeURIComponent(detail.item)}`"
+							class="inline-flex min-w-0 items-center gap-1 font-mono text-sm text-ink-gray-8 underline decoration-outline-gray-3 underline-offset-2 hover:decoration-ink-gray-8"
+							title="Open the item in Desk"
+						>
+							<span class="truncate">{{ detail.item }}</span>
+							<LucideArrowUpRight class="size-3.5 shrink-0 text-ink-gray-5" />
+						</a>
+					</div>
 					<CatalogStockControl
 						v-if="isEdit && detail"
 						:item-code="detail.item"
@@ -142,7 +153,7 @@
 						@updated="onStockUpdated"
 						@show-variants="showVariants"
 					/>
-					<div v-else class="grid gap-4 sm:grid-cols-2">
+					<div v-else class="flex flex-col gap-4">
 						<FormControl
 							v-model.number="form.opening_stock"
 							type="number"
@@ -178,6 +189,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { Autocomplete, Button, FormControl, Switch, TextEditor, call, dialog, toast } from 'frappe-ui'
 
+import LucideArrowUpRight from '~icons/lucide/arrow-up-right'
 import LucideTrash2 from '~icons/lucide/trash-2'
 
 import CatalogImageListInput from '@/components/CatalogImageListInput.vue'
@@ -210,6 +222,9 @@ const router = useRouter()
 const isEdit = computed(() => !!props.name)
 const isLink = computed(() => !isEdit.value && route.query.mode === 'link')
 const isCreate = computed(() => !isEdit.value && !isLink.value)
+const preselectedItem = computed(() =>
+	isLink.value && typeof route.query.item === 'string' ? route.query.item : undefined,
+)
 
 const loading = ref(true)
 const loadError = ref(false)
