@@ -91,6 +91,13 @@
 				@update:start="start = $event"
 			/>
 		</template>
+		<StockCostDialog
+			v-if="costRow"
+			v-model="costDialog"
+			:label="costRow.label"
+			:qty="Number(drafts[costRow.item_code])"
+			:submit="(cost: number) => sendStock(costRow!, Number(drafts[costRow!.item_code]), cost)"
+		/>
 	</div>
 </template>
 
@@ -98,11 +105,13 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { Badge, FormControl, Switch, call, createResource, toast } from 'frappe-ui'
 import { serverMessage } from '@/utils/aiSettings'
+import { isCostNeeded } from '@/utils/stock'
 
 import LucideSearch from '~icons/lucide/search'
 
 import CatalogListState from '@/components/CatalogListState.vue'
 import CatalogPagination from '@/components/CatalogPagination.vue'
+import StockCostDialog from '@/components/StockCostDialog.vue'
 
 interface InventoryRow {
 	item_code: string
@@ -120,6 +129,8 @@ const lowOnly = ref(false)
 const start = ref(0)
 const drafts = reactive<Record<string, string | number>>({})
 const savingCode = ref('')
+const costDialog = ref(false)
+const costRow = ref<InventoryRow | null>(null)
 
 const inventory = createResource({
 	url: 'shop.api.inventory.get_inventory',
@@ -164,20 +175,31 @@ async function setStock(row: InventoryRow) {
 		toast.error('Stock cannot be negative')
 		return
 	}
-	const previous = row.stock
-	row.stock = qty
 	savingCode.value = row.item_code
 	try {
-		const result = await call('shop.api.inventory.set_stock', { item_code: row.item_code, qty })
-		row.stock = result.stock
-		delete drafts[row.item_code]
-		toast.success(`Stock set to ${result.stock}`)
+		await sendStock(row, qty)
 	} catch (error) {
-		row.stock = previous
-		// ERPNext's own words, e.g. an item with no cost yet (framework#436).
-		toast.error(serverMessage(error, 'Could not update stock'))
+		if (isCostNeeded(error)) {
+			costRow.value = row
+			costDialog.value = true
+		} else {
+			// ERPNext's own words (framework#436).
+			toast.error(serverMessage(error, 'Could not update stock'))
+		}
 	} finally {
 		savingCode.value = ''
 	}
+}
+
+/** `cost` is sent only after the server asked for one (framework#439). */
+async function sendStock(row: InventoryRow, qty: number, cost?: number) {
+	const result = await call('shop.api.inventory.set_stock', {
+		item_code: row.item_code,
+		qty,
+		valuation_rate: cost,
+	})
+	row.stock = result.stock
+	delete drafts[row.item_code]
+	toast.success(`Stock set to ${result.stock}`)
 }
 </script>

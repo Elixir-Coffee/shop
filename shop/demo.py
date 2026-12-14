@@ -282,14 +282,23 @@ def reset_stock():
 	Selling and shipping demo orders drains stock, which makes repeated test runs
 	behave differently. This restores the baseline without touching anything else.
 	"""
-	from shop.api.inventory import set_stock
+	from shop.api.inventory import CostNeededError, set_stock
 
 	for product in PRODUCTS:
 		for item_code in stockable_item_codes(product):
 			target = 0 if item_code in OUT_OF_STOCK else STOCK_QTY
 			current = frappe.db.get_value("Bin", {"item_code": item_code}, "actual_qty") or 0
-			if current != target:
+			if current == target:
+				continue
+			frappe.db.savepoint("demo_reset_stock")
+			try:
 				set_stock(item_code, target)
+			except CostNeededError:
+				# create_stock receives the demo at zero cost (allow_zero_valuation_rate), so
+				# set_stock asks for a cost (framework#439); the demo keeps its zero.
+				frappe.db.rollback(save_point="demo_reset_stock")
+				frappe.clear_messages()
+				set_stock(item_code, target, valuation_rate=0)
 
 
 def teardown():

@@ -170,6 +170,13 @@
 					:image="imageVariant?.image || null"
 					@select="(url: string) => imageVariant && setImage(imageVariant, url)"
 				/>
+				<StockCostDialog
+					v-if="costVariant"
+					v-model="costDialog"
+					:label="variantLabel(costVariant)"
+					:qty="Number(stockDrafts[costVariant.item_code])"
+					:submit="(cost: number) => sendStock(costVariant!, Number(stockDrafts[costVariant!.item_code]), cost)"
+				/>
 			</template>
 		</template>
 	</div>
@@ -184,6 +191,9 @@ import LucidePencil from '~icons/lucide/pencil'
 
 import CatalogOptionsEditor, { optionsError, type ProductOption } from '@/components/CatalogOptionsEditor.vue'
 import CatalogVariantImageDialog from '@/components/CatalogVariantImageDialog.vue'
+import StockCostDialog from '@/components/StockCostDialog.vue'
+import { serverMessage } from '@/utils/aiSettings'
+import { isCostNeeded } from '@/utils/stock'
 
 interface Variant {
 	item_code: string
@@ -219,6 +229,8 @@ const imageDialog = ref(false)
 const imageVariant = ref<Variant | null>(null)
 const priceDrafts = reactive<Record<string, string | number>>({})
 const stockDrafts = reactive<Record<string, string | number>>({})
+const costDialog = ref(false)
+const costVariant = ref<Variant | null>(null)
 
 watch(() => props.product, load, { immediate: true })
 
@@ -327,10 +339,32 @@ async function saveStock(variant: Variant) {
 		toast.error('Stock cannot be negative')
 		return
 	}
-	const previous = variant.stock
-	variant.stock = stock
-	await update(variant, { stock }, `Stock set to ${stock}`, () => (variant.stock = previous))
+	savingCode.value = variant.item_code
+	try {
+		await sendStock(variant, stock)
+	} catch (err) {
+		if (isCostNeeded(err)) {
+			costVariant.value = variant
+			costDialog.value = true
+		} else {
+			toast.error(serverMessage(err, 'Could not update the variant'))
+		}
+	} finally {
+		savingCode.value = ''
+	}
+}
+
+/** `cost` is sent only after the server asked for one (framework#439). */
+async function sendStock(variant: Variant, stock: number, cost?: number) {
+	apply(
+		await call('shop.api.variants.update_variant', {
+			item_code: variant.item_code,
+			stock,
+			valuation_rate: cost,
+		}),
+	)
 	delete stockDrafts[variant.item_code]
+	toast.success(`Stock set to ${stock}`)
 }
 
 function editImage(variant: Variant) {

@@ -161,9 +161,10 @@ def stock_levels(search: str | None = None, low_only: bool = False) -> dict:
 
 
 @agent_tool(audiences={"staff"}, writes=True, title="Set stock")
-def set_stock(item_code: str, qty: float) -> dict:
-	"""Set an item's stock to an exact quantity."""
-	return inventory.set_stock(item_code, qty)
+def set_stock(item_code: str, qty: float, valuation_rate: float | None = None) -> dict:
+	"""Set an item's stock to an exact quantity. valuation_rate is the cost per unit: send it
+	only when the call is refused because the item has no cost yet, after asking the manager."""
+	return inventory.set_stock(item_code, qty, valuation_rate=valuation_rate)
 
 
 @agent_tool(audiences={"staff"})

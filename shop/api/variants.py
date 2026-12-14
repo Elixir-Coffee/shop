@@ -274,7 +274,10 @@ def update_variant(
 	stock: float | None = None,
 	disabled: bool | None = None,
 	image: str | None = None,
+	valuation_rate: float | None = None,
 ) -> dict:
+	"""valuation_rate is the cost per unit for a stock change on a variant ERPNext has no
+	cost for yet (`set_stock`, framework#439)."""
 	only_managers()
 	product = frappe.db.get_value("Shop Product", {"item": frappe.db.get_value("Item", item_code, "variant_of")})
 	if price is not None:
@@ -286,7 +289,7 @@ def update_variant(
 	if stock is not None:
 		from shop.api.inventory import set_stock
 
-		set_stock(item_code, flt(stock))
+		set_stock(item_code, flt(stock), valuation_rate=valuation_rate)
 	return get_variants(product)
 
 

@@ -26,6 +26,7 @@
 			<router-link to="/inventory" class="block text-sm text-ink-gray-5 hover:text-ink-gray-8">
 				Manage in Inventory
 			</router-link>
+			<StockCostDialog v-model="costDialog" :label="itemCode" :qty="Number(draft)" :submit="sendStock" />
 		</template>
 	</div>
 </template>
@@ -34,6 +35,9 @@
 import { computed, ref, watch } from 'vue'
 import { Button, FormControl, call, toast } from 'frappe-ui'
 import { serverMessage } from '@/utils/aiSettings'
+import { isCostNeeded } from '@/utils/stock'
+
+import StockCostDialog from '@/components/StockCostDialog.vue'
 
 const props = defineProps<{
 	itemCode: string
@@ -45,6 +49,7 @@ const emit = defineEmits<{ updated: [number]; showVariants: [] }>()
 
 const draft = ref<string | number>(props.stock)
 const saving = ref(false)
+const costDialog = ref(false)
 
 watch(() => props.stock, (value) => (draft.value = value))
 
@@ -59,15 +64,28 @@ async function setStock() {
 	}
 	saving.value = true
 	try {
-		const result = await call('shop.api.inventory.set_stock', { item_code: props.itemCode, qty })
-		emit('updated', result.stock)
-		toast.success(`Stock set to ${result.stock}`)
+		await sendStock()
 	} catch (error) {
-		draft.value = props.stock
-		// ERPNext's own words, e.g. an item with no cost yet (framework#436).
-		toast.error(serverMessage(error, 'Could not update stock'))
+		if (isCostNeeded(error)) {
+			costDialog.value = true
+		} else {
+			draft.value = props.stock
+			// ERPNext's own words (framework#436).
+			toast.error(serverMessage(error, 'Could not update stock'))
+		}
 	} finally {
 		saving.value = false
 	}
+}
+
+/** `cost` is sent only after the server asked for one (framework#439). */
+async function sendStock(cost?: number) {
+	const result = await call('shop.api.inventory.set_stock', {
+		item_code: props.itemCode,
+		qty: Number(draft.value),
+		valuation_rate: cost,
+	})
+	emit('updated', result.stock)
+	toast.success(`Stock set to ${result.stock}`)
 }
 </script>
