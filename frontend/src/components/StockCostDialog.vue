@@ -15,7 +15,7 @@
 				v-model="cost"
 				type="number"
 				label="Cost per unit"
-				description="What one unit cost you. ERPNext values the stock at this."
+				description="What one unit cost you. ERPNext values the stock at this. 0 means this stock cost nothing."
 				required
 				@keydown.enter="confirm"
 			/>
