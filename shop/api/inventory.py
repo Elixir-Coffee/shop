@@ -123,8 +123,12 @@ def set_stock(item_code: str, qty: float, valuation_rate: float | None = None) -
 		}
 	)
 	reconciliation.flags.ignore_permissions = True
-	reconciliation.insert(ignore_permissions=True)
 	row = reconciliation.items[0]
+	if standard_cost_opening(settings.company, row, valuation_rate):
+		reconciliation.insert(ignore_permissions=True)
+		reconciliation.submit()
+		return {"item_code": item_code, "stock": flt(qty)}
+	reconciliation.insert(ignore_permissions=True)
 	needed = needs_cost(reconciliation, row)
 	if needed and not has_cost(valuation_rate):
 		frappe.throw(
@@ -144,6 +148,48 @@ def set_stock(item_code: str, qty: float, valuation_rate: float | None = None) -
 		reconciliation.save(ignore_permissions=True)
 	reconciliation.submit()
 	return {"item_code": item_code, "stock": flt(qty)}
+
+
+def standard_cost_opening(company: str, row, valuation_rate: float | None) -> bool:
+	"""Prepare a Standard Cost row before insert, the way ERPNext requires it.
+
+	ERPNext refuses a Standard Cost row in `validate_standard_cost_items`, before any fallback
+	runs, unless the item already has an Item Standard Cost or the row carries a rate above 0;
+	that rate then becomes the item's opening standard cost at submit (framework#439).
+	- With an Item Standard Cost, ERPNext supplies the rate itself: `remove_items_with_no_change`
+	  fills a blank row from `_get_stock_balance_for` with the company (the balance rate, else
+	  the standard rate). The row is left blank so the shop never sets a new standard. Returns False.
+	- Without one, the entered cost is the opening standard cost: refused with `CostNeededError`
+	  when absent or not above 0, and refused up front when the user may not create the
+	  Item Standard Cost that ERPNext's submit creates. Returns True.
+	"""
+	from erpnext.stock.doctype.item_standard_cost.item_standard_cost import has_item_standard_cost
+	from erpnext.stock.doctype.stock_reconciliation.stock_reconciliation import is_standard_cost_item
+
+	if not is_standard_cost_item(row.item_code, company):
+		return False
+	if has_item_standard_cost(row.item_code, company):
+		return False
+	if not frappe.has_permission("Item Standard Cost", "create"):
+		frappe.throw(
+			_(
+				"{0} is valued at Standard Cost and has none yet. Ask someone who can create an "
+				"Item Standard Cost in ERPNext to set it first."
+			).format(row.item_code),
+			frappe.PermissionError,
+			title=_("Standard Cost needed"),
+		)
+	if flt(valuation_rate) <= 0:
+		frappe.throw(
+			_(
+				"Enter a Valuation Rate for Item {0} to set up its opening Standard Cost. "
+				"Enter what one unit cost you, above 0."
+			).format(row.item_code),
+			CostNeededError,
+			title=_("Cost per unit needed"),
+		)
+	row.valuation_rate = flt(valuation_rate)
+	return True
 
 
 def needs_cost(reconciliation, row) -> bool:
@@ -201,14 +247,11 @@ def invented_costs() -> list[dict]:
 
 	prices = {code: flt(price["rate"]) for code, price in get_prices(list(items)).items()}
 	bins = {
-		row.item_code: row.valuation_rate
+		(row.item_code, row.warehouse): row.valuation_rate
 		for row in frappe.get_all(
 			"Bin",
-			filters={
-				"item_code": ["in", list(items)],
-				"warehouse": frappe.get_cached_doc("Shop Settings").default_warehouse,
-			},
-			fields=["item_code", "valuation_rate"],
+			filters={"item_code": ["in", list(items)]},
+			fields=["item_code", "warehouse", "valuation_rate"],
 		)
 	}
 	found = []
@@ -227,6 +270,7 @@ def invented_costs() -> list[dict]:
 			{
 				"item_code": row.item_code,
 				"label": items[row.item_code]["label"],
+				"warehouse": row.warehouse,
 				"doctype": row.doctype,
 				"document": row.document,
 				"posting_date": str(row.posting_date),
@@ -234,7 +278,7 @@ def invented_costs() -> list[dict]:
 				"rate": flt(row.rate),
 				"reason": reason,
 				"price": price,
-				"current_rate": flt(bins.get(row.item_code)),
+				"current_rate": flt(bins.get((row.item_code, row.warehouse))),
 			}
 		)
 	return sorted(found, key=lambda r: (r["item_code"], r["posting_date"], r["document"]))
@@ -251,6 +295,7 @@ def _old_cost_candidates(item_codes: list[str]) -> list:
 		.on(sri.parent == sr.name)
 		.select(
 			sri.item_code,
+			sri.warehouse,
 			sr.name.as_("document"),
 			sr.posting_date,
 			sri.qty,
@@ -267,6 +312,7 @@ def _old_cost_candidates(item_codes: list[str]) -> list:
 		.on(sed.parent == se.name)
 		.select(
 			sed.item_code,
+			sed.t_warehouse.as_("warehouse"),
 			se.name.as_("document"),
 			se.posting_date,
 			sed.qty,

@@ -170,6 +170,101 @@ def post_like_the_old_shop(item_code: str, qty: float, rate: float) -> None:
 	).submit()
 
 
+def make_user(email: str, roles: list[str]) -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "Stock Valuation Test",
+				"send_welcome_email": 0,
+				"roles": [{"role": role} for role in roles],
+			}
+		).insert(ignore_permissions=True)
+	return email
+
+
+def delete_user(email: str) -> None:
+	frappe.set_user("Administrator")
+	for contact in frappe.get_all("Contact", filters={"email_id": email}, pluck="name"):
+		frappe.delete_doc("Contact", contact, force=True, ignore_permissions=True)
+	if frappe.db.exists("User", email):
+		frappe.delete_doc("User", email, force=True, ignore_permissions=True)
+
+
+def standard_cost_product(name: str) -> str:
+	"""A throwaway shop item valued at Standard Cost, with no Item Standard Cost yet."""
+	from erpnext.stock.utils import clear_valuation_method_cache
+
+	item_code = products.create_product(product_name=name, price=500)["item"]
+	item = frappe.get_doc("Item", item_code)
+	item.valuation_method = "Standard Cost"
+	item.save()
+	clear_valuation_method_cache()
+	return item_code
+
+
+def standard_costs(item_code: str) -> list:
+	return frappe.get_all(
+		"Item Standard Cost",
+		filters={"item_code": item_code, "docstatus": 1},
+		pluck="standard_rate",
+		order_by="creation",
+	)
+
+
+class TestStandardCostStock(IntegrationTestCase):
+	"""Re-review finding 2 (framework#439): a Standard Cost item is stocked the way ERPNext's
+	Stock Reconciliation form stocks it, not refused with a plain error before the cost dialog."""
+
+	def test_a_new_standard_cost_item_asks_for_its_opening_cost_and_takes_it(self):
+		item_code = standard_cost_product("Standard Cost Opening Lamp")
+
+		with self.assertRaisesRegex(inventory.CostNeededError, "opening Standard Cost"):
+			inventory.set_stock(item_code, 5)
+		with self.assertRaises(inventory.CostNeededError):
+			inventory.set_stock(item_code, 5, valuation_rate=0)
+		self.assertFalse(frappe.db.exists("Stock Reconciliation Item", {"item_code": item_code}))
+
+		inventory.set_stock(item_code, 5, valuation_rate=42)
+
+		self.assertEqual(bin_rate(item_code), 42)
+		self.assertEqual([flt(r) for r in standard_costs(item_code)], [42])
+
+	def test_a_standard_cost_set_in_erpnext_is_used_for_the_first_stock(self):
+		"""The standard was set in ERPNext (Item Standard Cost) and the item has never been
+		stocked: no balance rate, no ledger row. ERPNext supplies the standard rate itself, so
+		the shop neither asks for a cost nor takes one that would set a new standard."""
+		item_code = standard_cost_product("Standard Cost Set In ERP Lamp")
+		isc = frappe.new_doc("Item Standard Cost")
+		isc.item_code = item_code
+		isc.company = frappe.get_cached_doc("Shop Settings").company
+		isc.effective_date = frappe.utils.add_days(frappe.utils.nowdate(), -1)
+		isc.standard_rate = 42
+		isc.insert()
+		isc.submit()
+
+		inventory.set_stock(item_code, 7)
+
+		self.assertEqual(bin_rate(item_code), 42)
+		self.assertEqual(flt(reconciliations(item_code)[0].qty), 7)
+		with self.assertRaisesRegex(frappe.ValidationError, "already has a cost"):
+			inventory.set_stock(item_code, 9, valuation_rate=99)
+		self.assertEqual([flt(r) for r in standard_costs(item_code)], [42])
+
+	def test_a_shop_manager_who_cannot_set_a_standard_cost_is_told_before_any_entry(self):
+		item_code = standard_cost_product("Standard Cost No Rights Lamp")
+		user = make_user("standard-cost-shop-manager@example.test", ["Shop Manager"])
+		self.addCleanup(delete_user, user)
+		frappe.set_user(user)
+		try:
+			with self.assertRaisesRegex(frappe.PermissionError, "Item Standard Cost"):
+				inventory.set_stock(item_code, 5, valuation_rate=42)
+		finally:
+			frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.exists("Stock Reconciliation Item", {"item_code": item_code}))
+
+
 class TestInventedCosts(IntegrationTestCase):
 	"""framework#439 S2: a read-only list of the costs the old 60% rule invented."""
 
@@ -191,6 +286,56 @@ class TestInventedCosts(IntegrationTestCase):
 		)
 		self.assertEqual({r["current_rate"] for r in rows if r["item_code"] == old["item"]}, {300})
 		self.assertNotIn(costed["item"], {r["item_code"] for r in rows})
+
+	def test_the_desk_report_lists_the_flagged_rows(self):
+		"""Finding 1 of the re-review: the list has a Desk screen, Shop Invented Costs."""
+		from shop.shop.report.shop_invented_costs.shop_invented_costs import execute
+
+		old = products.create_product(product_name="Old Rule Report Lamp", price=500)
+		post_like_the_old_shop(old["item"], 3, 500 * 0.6)
+		warehouse = frappe.get_cached_doc("Shop Settings").default_warehouse
+
+		columns, data = execute({})
+
+		self.assertIn("voucher_no", {c["fieldname"] for c in columns})
+		mine = sorted(
+			(r["voucher_type"], r["warehouse"], r["rate"], r["reason"], r["current_rate"])
+			for r in data
+			if r["item_code"] == old["item"]
+		)
+		self.assertEqual(
+			mine,
+			[
+				("Stock Entry", warehouse, 0, "zero cost", 300),
+				("Stock Reconciliation", warehouse, 300, "60% of price", 300),
+			],
+		)
+		self.assertTrue(all(r["voucher_no"] for r in data))
+
+	def test_the_desk_report_refuses_a_role_without_shop_manager(self):
+		from shop.shop.report.shop_invented_costs.shop_invented_costs import execute
+
+		user = make_user("invented-costs-stock-user@example.test", ["Stock User"])
+		self.addCleanup(delete_user, user)
+		frappe.set_user(user)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				execute({})
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_the_desk_report_is_for_shop_and_system_managers(self):
+		"""The Report record's roles, and the ref doctype grants them report access (Desk opens it)."""
+		report = frappe.get_file_json(
+			frappe.get_app_path("shop", "shop", "report", "shop_invented_costs", "shop_invented_costs.json")
+		)
+		roles = {row["role"] for row in report["roles"]}
+		self.assertEqual(roles, {"Shop Manager", "System Manager"})
+		meta = frappe.get_meta(report["ref_doctype"])
+		for role in roles:
+			self.assertTrue(
+				any(p.role == role and p.report for p in meta.permissions), f"{role} lacks report access"
+			)
 
 	def test_is_for_shop_managers_only(self):
 		frappe.set_user("Guest")

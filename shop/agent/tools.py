@@ -147,11 +147,19 @@ def list_variants(product: str) -> dict:
 
 @agent_tool(audiences={"staff"}, writes=True, title="Change a product option")
 def update_variant(
-	item_code: str, price: float | None = None, stock: float | None = None, available: bool | None = None
+	item_code: str,
+	price: float | None = None,
+	stock: float | None = None,
+	available: bool | None = None,
+	valuation_rate: float | None = None,
 ) -> dict:
-	"""Change one variant's price, stock level or whether it can be bought."""
+	"""Change one variant's price, stock level or whether it can be bought. valuation_rate is the
+	cost per unit: send it only when a stock change is refused because the variant has no cost
+	yet, after asking the manager."""
 	disabled = None if available is None else not available
-	return variants_api.update_variant(item_code, price=price, stock=stock, disabled=disabled)
+	return variants_api.update_variant(
+		item_code, price=price, stock=stock, disabled=disabled, valuation_rate=valuation_rate
+	)
 
 
 @agent_tool(audiences={"staff"})
