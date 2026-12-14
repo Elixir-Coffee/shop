@@ -1,5 +1,6 @@
 import frappe
-from frappe.utils import cint
+from frappe import _
+from frappe.utils import cint, get_datetime
 
 from shop.api import only_managers
 
@@ -37,6 +38,7 @@ def get_reviews(
 			"verified",
 			"status",
 			"creation",
+			"modified",
 		],
 		order_by="creation desc",
 		start=cint(start),
@@ -46,6 +48,8 @@ def get_reviews(
 	for review in reviews:
 		review["product_name"] = titles.get(review.product, review.product)
 		review["posted_on"] = str(review.creation)[:10]
+		# Sent back by approve/reject so an edit made after the list loaded is not published unread.
+		review["modified"] = str(review.modified)
 		del review["creation"]
 	return {
 		"reviews": reviews,
@@ -78,18 +82,32 @@ def delete_review(name: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-def approve_review(name: str) -> None:
+def approve_review(name: str, modified: str) -> None:
 	only_managers()
-	set_status(name, "Approved")
+	set_status(name, "Approved", modified)
 
 
 @frappe.whitelist(methods=["POST"])
-def reject_review(name: str) -> None:
+def reject_review(name: str, modified: str) -> None:
 	only_managers()
-	set_status(name, "Rejected")
+	set_status(name, "Rejected", modified)
 
 
-def set_status(name: str, status: str) -> None:
+def set_status(name: str, status: str, modified: str) -> None:
+	"""Moderate the version of the review the moderator read, never a later one.
+
+	A shopper's edit updates the same row in place (`add_review`), so approving
+	by name alone would publish text the moderator never saw (framework#440).
+	`modified` is the timestamp the moderator's list carried for the row.
+	"""
 	doc = frappe.get_doc("Shop Review", name)
+	if not modified or get_datetime(modified) != get_datetime(doc.modified):
+		frappe.throw(
+			_(
+				"This review was edited after you opened the list. Read the new version, then approve or reject it."
+			),
+			frappe.TimestampMismatchError,
+			title=_("Review changed"),
+		)
 	doc.status = status
 	doc.save()

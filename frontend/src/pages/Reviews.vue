@@ -95,6 +95,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Autocomplete, Badge, FormControl, call, createResource, dialog, toast } from 'frappe-ui'
+import { serverMessage } from '@/utils/aiSettings'
 
 import LucideTrash2 from '~icons/lucide/trash-2'
 
@@ -113,6 +114,7 @@ interface ReviewRow {
 	verified: number
 	status: string
 	posted_on: string
+	modified: string
 }
 
 const PAGE_SIZE = 20
@@ -177,9 +179,15 @@ function formatDate(date: string) {
 }
 
 async function moderate(row: ReviewRow, method: 'approve_review' | 'reject_review') {
-	await call(`shop.api.reviews.${method}`, { name: row.name })
-	toast.success(method === 'approve_review' ? 'Review approved' : 'Review rejected')
-	reviews.reload()
+	try {
+		// `modified` is the version on screen: the server refuses if the shopper edited it since.
+		await call(`shop.api.reviews.${method}`, { name: row.name, modified: row.modified })
+		toast.success(method === 'approve_review' ? 'Review approved' : 'Review rejected')
+	} catch (error) {
+		toast.error(serverMessage(error, 'Could not update the review'))
+	} finally {
+		reviews.reload()
+	}
 }
 
 function confirmDelete(row: ReviewRow) {

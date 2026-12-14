@@ -68,14 +68,14 @@ class TestReviews(IntegrationTestCase):
 	def test_rejected_review_is_not_shown_to_its_author(self):
 		reviews.add_review("ceramic-mug", rating=1, title="Nope", review="x")
 		self.addCleanup(self.remove_reviews)
-		admin_reviews.reject_review(self.mine()[0].name)
+		self.moderate("reject_review")
 		shown = [row["title"] for row in reviews.get_reviews("ceramic-mug")["reviews"]]
 		self.assertNotIn("Nope", shown)
 
 	def test_editing_a_rejected_review_sends_it_back_for_approval(self):
 		reviews.add_review("ceramic-mug", rating=1, title="Nope", review="x")
 		self.addCleanup(self.remove_reviews)
-		admin_reviews.reject_review(self.mine()[0].name)
+		self.moderate("reject_review")
 		reviews.add_review("ceramic-mug", rating=4, title="Better", review="Fixed.")
 		self.assertEqual(self.mine()[0].status, "Pending")
 		self.assertEqual(reviews.get_reviews("ceramic-mug")["reviews"][0]["title"], "Better")
@@ -84,7 +84,7 @@ class TestReviews(IntegrationTestCase):
 		before = reviews.summary("ceramic-mug")["count"]
 		reviews.add_review("ceramic-mug", rating=4, title="Solid", review="Good mug.")
 		self.addCleanup(self.remove_reviews)
-		admin_reviews.approve_review(self.mine()[0].name)
+		self.moderate("approve_review")
 		self.assertEqual(reviews.summary("ceramic-mug")["count"], before + 1)
 		self.assertEqual(reviews.summaries(["ceramic-mug"])["ceramic-mug"]["count"], before + 1)
 		reviews.add_review("ceramic-mug", rating=1, title="Changed", review="Edited.")
@@ -94,10 +94,47 @@ class TestReviews(IntegrationTestCase):
 	def test_rejected_review_never_shows_and_admin_average_ignores_it(self):
 		reviews.add_review("ceramic-mug", rating=1, title="Spam", review="x")
 		self.addCleanup(self.remove_reviews)
-		admin_reviews.reject_review(self.mine()[0].name)
+		self.moderate("reject_review")
 		shown = [row["title"] for row in reviews.get_reviews("ceramic-mug")["reviews"]]
 		self.assertNotIn("Spam", shown)
-		self.assertEqual(admin_reviews.average_rating(), round(self.approved_average(), 1))
+
+	def test_admin_average_counts_only_approved_reviews(self):
+		"""framework#440 S4: enough rejected 1-star rows that counting them moves the
+		ROUNDED average, so the assertion can fail. Mutation: drop the Approved
+		filter in average_rating -> this reddens."""
+		self.addCleanup(self.remove_reviews)
+		for n in range(20):
+			frappe.get_doc(
+				{
+					"doctype": "Shop Review",
+					"product": "ceramic-mug",
+					"rating": 1,
+					"reviewer_name": f"Rejected {n}",
+					"user": self.customer,
+					"status": "Rejected",
+				}
+			).insert(ignore_permissions=True)
+		approved = self.approved_average()
+		everything = frappe.get_all("Shop Review", pluck="rating")
+		# Guard against a vacuous test: the two averages must round apart.
+		self.assertNotEqual(round(approved, 1), round(sum(everything) / len(everything), 1))
+		self.assertEqual(admin_reviews.average_rating(), round(approved, 1))
+
+	def test_moderation_refuses_a_review_edited_after_the_list_loaded(self):
+		"""framework#440 S3: the shopper edits the row in place after the moderator
+		loaded it; approving with the loaded `modified` is refused and the edit stays
+		Pending. Mutation: drop the modified comparison in set_status -> this reddens."""
+		reviews.add_review("ceramic-mug", rating=2, title="Read this", review="v1")
+		self.addCleanup(self.remove_reviews)
+		loaded = self.listed()
+		reviews.add_review("ceramic-mug", rating=5, title="Unread edit", review="v2")
+		for method in ("approve_review", "reject_review"):
+			with self.assertRaises(frappe.TimestampMismatchError):
+				getattr(admin_reviews, method)(loaded["name"], loaded["modified"])
+		self.assertEqual(self.mine()[0].status, "Pending")
+		# The version the moderator re-reads can be approved.
+		self.moderate("approve_review")
+		self.assertEqual(self.mine()[0].status, "Approved")
 
 	def test_customer_cannot_self_approve(self):
 		reviews.add_review("ceramic-mug", rating=5, title="Mine", review="x")
@@ -109,7 +146,7 @@ class TestReviews(IntegrationTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				doc.save(ignore_permissions=True)
 			with self.assertRaises(frappe.PermissionError):
-				admin_reviews.approve_review(doc.name)
+				admin_reviews.approve_review(doc.name, str(doc.modified))
 		finally:
 			frappe.set_user("Administrator")
 		self.assertEqual(self.mine()[0].status, "Pending")
@@ -130,6 +167,15 @@ class TestReviews(IntegrationTestCase):
 				).insert(ignore_permissions=True)
 		finally:
 			frappe.set_user("Administrator")
+
+	def listed(self):
+		"""The moderator's list row for the current user's review, as Reviews.vue gets it."""
+		name = self.mine()[0].name
+		return next(row for row in admin_reviews.get_reviews(limit=100)["reviews"] if row["name"] == name)
+
+	def moderate(self, method):
+		row = self.listed()
+		getattr(admin_reviews, method)(row["name"], row["modified"])
 
 	def mine(self):
 		return frappe.get_all("Shop Review", filters={"user": frappe.session.user}, fields=["name", "status"])
