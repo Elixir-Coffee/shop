@@ -23,6 +23,8 @@ MUST_WRITE = {
 	"fulfill_order",
 	"cancel_order",
 	"delete_review",
+	"approve_review",
+	"reject_review",
 	"create_discount",
 	"set_discount_enabled",
 	"update_store_settings",
@@ -74,6 +76,8 @@ TEXT_PARAMS = {
 	"fulfill_order": (),
 	"cancel_order": (),
 	"delete_review": (),
+	"approve_review": (),
+	"reject_review": (),
 	"create_discount": (),
 	"set_discount_enabled": (),
 	"update_store_settings": ("store_name",),
@@ -104,7 +108,7 @@ class TestAgentTools(IntegrationTestCase):
 		ours = {
 			name: spec for name, spec in registry.REGISTRY.items() if spec.fn.__module__ == "shop.agent.tools"
 		}
-		self.assertEqual(len(ours), 32)
+		self.assertEqual(len(ours), 34)
 		self.assertEqual(set(ours), set(tool_names()))
 
 	def test_every_write_tool_is_staff_only_and_titled(self):

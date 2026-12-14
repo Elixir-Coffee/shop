@@ -224,9 +224,26 @@ def open_carts() -> dict:
 
 
 @agent_tool(audiences={"staff"})
-def list_reviews(product: str | None = None, rating: int | None = None) -> dict:
-	"""Customer reviews, newest first."""
-	return reviews_api.get_reviews(product=product, rating=rating, limit=50)
+def list_reviews(product: str | None = None, rating: int | None = None, status: str | None = None) -> dict:
+	"""Customer reviews, newest first, each with its status and `modified`.
+	status can be "Pending" (awaiting approval), "Approved" (published) or "Rejected"."""
+	return reviews_api.get_reviews(product=product, rating=rating, status=status, limit=50)
+
+
+@agent_tool(audiences={"staff"}, writes=True, title="Approve a review")
+def approve_review(review: str, modified: str) -> str:
+	"""Publish a review on the storefront. Pass the review id and its `modified` from
+	list_reviews: a review the shopper edited since then is refused, so read it again."""
+	reviews_api.approve_review(review, modified)
+	return f"Approved review {review}"
+
+
+@agent_tool(audiences={"staff"}, writes=True, title="Reject a review")
+def reject_review(review: str, modified: str) -> str:
+	"""Keep a review off the storefront. Pass the review id and its `modified` from
+	list_reviews: a review the shopper edited since then is refused, so read it again."""
+	reviews_api.reject_review(review, modified)
+	return f"Rejected review {review}"
 
 
 @agent_tool(audiences={"staff"}, writes=True, title="Delete a review")

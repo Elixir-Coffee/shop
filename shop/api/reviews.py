@@ -82,26 +82,33 @@ def delete_review(name: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-def approve_review(name: str, modified: str) -> None:
+def approve_review(name: str, modified: str | None = None) -> None:
 	only_managers()
 	set_status(name, "Approved", modified)
 
 
 @frappe.whitelist(methods=["POST"])
-def reject_review(name: str, modified: str) -> None:
+def reject_review(name: str, modified: str | None = None) -> None:
 	only_managers()
 	set_status(name, "Rejected", modified)
 
 
-def set_status(name: str, status: str, modified: str) -> None:
+def set_status(name: str, status: str, modified: str | None) -> None:
 	"""Moderate the version of the review the moderator read, never a later one.
 
 	A shopper's edit updates the same row in place (`add_review`), so approving
 	by name alone would publish text the moderator never saw (framework#440).
-	`modified` is the timestamp the moderator's list carried for the row.
+	`modified` is the timestamp the moderator's list carried for the row. A Reviews
+	page loaded before that rule sends none: it is told to reload (framework#444).
 	"""
 	doc = frappe.get_doc("Shop Review", name)
-	if not modified or get_datetime(modified) != get_datetime(doc.modified):
+	if not modified:
+		frappe.throw(
+			_("This page is out of date. Reload it, then approve or reject the review."),
+			frappe.TimestampMismatchError,
+			title=_("Reload the page"),
+		)
+	if get_datetime(modified) != get_datetime(doc.modified):
 		frappe.throw(
 			_(
 				"This review was edited after you opened the list. Read the new version, then approve or reject it."
@@ -110,4 +117,6 @@ def set_status(name: str, status: str, modified: str) -> None:
 			title=_("Review changed"),
 		)
 	doc.status = status
+	# The version check above is what the Shop Review controller asks of an edited review.
+	doc.flags.moderated_version = True
 	doc.save()
