@@ -160,8 +160,8 @@ def standard_cost_opening(company: str, row, valuation_rate: float | None) -> bo
 	  fills a blank row from `_get_stock_balance_for` with the company (the balance rate, else
 	  the standard rate). The row is left blank so the shop never sets a new standard. Returns False.
 	- Without one, the entered cost is the opening standard cost: refused with `CostNeededError`
-	  when absent or not above 0, and refused up front when the user may not create the
-	  Item Standard Cost that ERPNext's submit creates. Returns True.
+	  when absent or not above 0, and refused up front when the user may not create and
+	  submit the Item Standard Cost that ERPNext's submit makes. Returns True.
 	"""
 	from erpnext.stock.doctype.item_standard_cost.item_standard_cost import has_item_standard_cost
 	from erpnext.stock.doctype.stock_reconciliation.stock_reconciliation import is_standard_cost_item
@@ -170,11 +170,12 @@ def standard_cost_opening(company: str, row, valuation_rate: float | None) -> bo
 		return False
 	if has_item_standard_cost(row.item_code, company):
 		return False
-	if not frappe.has_permission("Item Standard Cost", "create"):
+	# ERPNext's submit inserts AND submits the Item Standard Cost as this user (framework#444).
+	if not all(frappe.has_permission("Item Standard Cost", ptype) for ptype in ("create", "submit")):
 		frappe.throw(
 			_(
-				"{0} is valued at Standard Cost and has none yet. Ask someone who can create an "
-				"Item Standard Cost in ERPNext to set it first."
+				"{0} is valued at Standard Cost and has none yet. Ask someone who can create and "
+				"submit an Item Standard Cost in ERPNext to set it first."
 			).format(row.item_code),
 			frappe.PermissionError,
 			title=_("Standard Cost needed"),

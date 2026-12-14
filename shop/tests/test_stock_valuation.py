@@ -128,7 +128,7 @@ class TestStockValuation(IntegrationTestCase):
 			self.assertEqual(bin_rate(code), 53)
 
 	def test_variant_opening_stock_needs_a_cost(self):
-		with self.assertRaises(frappe.ValidationError):
+		with self.assertRaisesRegex(frappe.ValidationError, "Valuation Rate is mandatory"):
 			variants.create_variant_product(
 				product_name="Uncosted Variant Tee", options=OPTIONS, price=700, opening_stock=2
 			)
@@ -262,6 +262,25 @@ class TestStandardCostStock(IntegrationTestCase):
 				inventory.set_stock(item_code, 5, valuation_rate=42)
 		finally:
 			frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.exists("Stock Reconciliation Item", {"item_code": item_code}))
+
+	def test_a_user_who_may_create_but_not_submit_a_standard_cost_is_told_before_any_entry(self):
+		"""rereview2 Minor 1 (framework#444): ERPNext submits the Item Standard Cost too, so a
+		role with create but not submit must be told up front, not refused mid-posting.
+		Mutation: check only `create` -> this reddens."""
+		from unittest.mock import patch
+
+		item_code = standard_cost_product("Standard Cost No Submit Lamp")
+		real = frappe.has_permission
+
+		def no_standard_cost_submit(doctype=None, ptype="read", *args, **kwargs):
+			if doctype == "Item Standard Cost" and ptype == "submit":
+				return False
+			return real(doctype, ptype, *args, **kwargs)
+
+		with patch("frappe.has_permission", no_standard_cost_submit):
+			with self.assertRaisesRegex(frappe.PermissionError, "create and submit an Item Standard Cost"):
+				inventory.set_stock(item_code, 5, valuation_rate=42)
 		self.assertFalse(frappe.db.exists("Stock Reconciliation Item", {"item_code": item_code}))
 
 
