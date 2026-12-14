@@ -54,7 +54,9 @@ class TestStockValuation(IntegrationTestCase):
 
 		rows = reconciliations(created["item"])
 		self.assertEqual([(flt(r.qty), flt(r.valuation_rate)) for r in rows], [(3, 41)])
-		self.assertEqual(frappe.db.get_value("Stock Reconciliation", rows[0].parent, "purpose"), "Opening Stock")
+		self.assertEqual(
+			frappe.db.get_value("Stock Reconciliation", rows[0].parent, "purpose"), "Opening Stock"
+		)
 		self.assertEqual(bin_rate(created["item"]), 41)
 
 	def test_a_zero_cost_is_allowed_when_entered(self):
