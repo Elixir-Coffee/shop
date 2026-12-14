@@ -3,7 +3,14 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from shop.api import only_managers
-from shop.api.products import item_group, receive_stock, save_product, set_price, unique_item_code
+from shop.api.products import (
+	item_group,
+	receive_stock,
+	require_cost,
+	save_product,
+	set_price,
+	unique_item_code,
+)
 from shop.storefront import pricing, stock
 
 
@@ -206,9 +213,12 @@ def store_options(doc, options: list) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-def generate(product: str, price: float | None = None, opening_stock: float = 0) -> dict:
+def generate(
+	product: str, price: float | None = None, opening_stock: float = 0, valuation_rate: float | None = None
+) -> dict:
 	"""Create every option combination that does not exist yet."""
 	only_managers()
+	require_cost(opening_stock, valuation_rate)
 	doc = frappe.get_doc("Shop Product", product)
 	settings = frappe.get_cached_doc("Shop Settings")
 	template_price = flt(price) or fallback_price(doc.item)
@@ -221,7 +231,7 @@ def generate(product: str, price: float | None = None, opening_stock: float = 0)
 		if template_price:
 			set_price(variant.name, template_price)
 		if flt(opening_stock) > 0:
-			receive_stock(variant.name, flt(opening_stock), template_price or 1, settings)
+			receive_stock(variant.name, flt(opening_stock), flt(valuation_rate), settings)
 	return get_variants(product)
 
 
@@ -291,9 +301,11 @@ def create_variant_product(
 	images: list | None = None,
 	collections: list | None = None,
 	published: bool = True,
+	valuation_rate: float | None = None,
 ) -> dict:
 	"""Create a product that varies by options, with every combination ready to sell."""
 	only_managers()
+	require_cost(opening_stock, valuation_rate)
 	for option in options:
 		save_attribute(option["attribute"], option.get("values") or [])
 	item_code = unique_item_code(product_name)
@@ -324,5 +336,5 @@ def create_variant_product(
 		}
 	)
 	store_options(frappe.get_doc("Shop Product", product["name"]), options)
-	generate(product["name"], price=flt(price), opening_stock=cint(opening_stock))
+	generate(product["name"], price=flt(price), opening_stock=cint(opening_stock), valuation_rate=valuation_rate)
 	return {"product": product["name"], **get_variants(product["name"])}

@@ -2,7 +2,6 @@ import frappe
 from frappe.utils import cint, flt
 
 from shop.api import only_managers
-from shop.storefront import pricing
 
 LOW_STOCK_DEFAULT = 5
 
@@ -90,10 +89,13 @@ def stock_map(item_codes: list[str], warehouse: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def set_stock(item_code: str, qty: float) -> dict:
-	"""Reconcile an item to an exact quantity."""
+	"""Reconcile an item to an exact quantity at the cost ERPNext already holds for it.
+
+	No valuation rate is sent, so ERPNext keeps the item's current one and refuses, in its
+	own words, an item that has none (framework#436).
+	"""
 	only_managers()
 	settings = frappe.get_cached_doc("Shop Settings")
-	rate = (pricing.get_price(item_code) or {}).get("rate") or 1
 	reconciliation = frappe.get_doc(
 		{
 			"doctype": "Stock Reconciliation",
@@ -104,7 +106,6 @@ def set_stock(item_code: str, qty: float) -> dict:
 					"item_code": item_code,
 					"warehouse": settings.default_warehouse,
 					"qty": flt(qty),
-					"valuation_rate": flt(rate) * 0.6,
 				}
 			],
 		}

@@ -63,8 +63,10 @@ def add_product(
 	opening_stock: float = 0,
 	collections: list[str] | None = None,
 	published: bool = True,
+	cost_per_unit: float | None = None,
 ) -> dict:
-	"""Create a new product, including its catalogue item, price and opening stock."""
+	"""Create a new product, including its catalogue item, price and opening stock.
+	Opening stock needs cost_per_unit, what one unit cost the shop; ask for it, never guess it."""
 	return products_api.create_product(
 		product_name=product_name,
 		price=price,
@@ -74,6 +76,7 @@ def add_product(
 		opening_stock=opening_stock,
 		collections=collections,
 		published=published,
+		valuation_rate=cost_per_unit,
 	)
 
 
@@ -118,12 +121,21 @@ def update_product(
 	text_params=("product_name", "options"),
 )
 def add_product_with_options(
-	product_name: str, options: list[dict], price: float, opening_stock: float = 0
+	product_name: str,
+	options: list[dict],
+	price: float,
+	opening_stock: float = 0,
+	cost_per_unit: float | None = None,
 ) -> dict:
 	"""Create a product that varies by options and build every combination.
-	options looks like [{"attribute": "Size", "values": ["Small", "Large"]}]."""
+	options looks like [{"attribute": "Size", "values": ["Small", "Large"]}].
+	Opening stock needs cost_per_unit, what one unit cost the shop; ask for it, never guess it."""
 	return variants_api.create_variant_product(
-		product_name=product_name, options=options, price=price, opening_stock=opening_stock
+		product_name=product_name,
+		options=options,
+		price=price,
+		opening_stock=opening_stock,
+		valuation_rate=cost_per_unit,
 	)
 
 

@@ -12,7 +12,7 @@ OPTIONS = [
 class TestVariants(IntegrationTestCase):
 	def create(self, name="Variant Test Tee", opening_stock=2):
 		result = variants.create_variant_product(
-			product_name=name, options=OPTIONS, price=700, opening_stock=opening_stock
+			product_name=name, options=OPTIONS, price=700, opening_stock=opening_stock, valuation_rate=400
 		)
 		self.addCleanup(self.cleanup, result["product"], name)
 		return result
@@ -67,7 +67,7 @@ class TestVariants(IntegrationTestCase):
 		self.assertEqual(payload["missing_combinations"], 0)
 
 	def test_options_blocked_once_stock_exists(self):
-		simple = products.create_product(product_name="Simple Stocked", price=300, opening_stock=5)
+		simple = products.create_product(product_name="Simple Stocked", price=300, opening_stock=5, valuation_rate=180)
 		self.addCleanup(self.cleanup, simple["name"], "Simple Stocked")
 		payload = variants.get_variants(simple["name"])
 		self.assertFalse(payload["has_variants"])

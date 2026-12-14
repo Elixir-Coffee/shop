@@ -48,7 +48,7 @@ class TestAdminApi(IntegrationTestCase):
 
 	def test_product_lifecycle(self):
 		created = products.create_product(
-			product_name="Test Desk Lamp", price=1500, opening_stock=3, published=True
+			product_name="Test Desk Lamp", price=1500, opening_stock=3, valuation_rate=900, published=True
 		)
 		self.addCleanup(products.delete_product, created["name"])
 		self.assertEqual(created["stock"], 3)
@@ -62,7 +62,7 @@ class TestAdminApi(IntegrationTestCase):
 		self.assertEqual(listing["products"][0]["name"], created["name"])
 
 	def test_inventory_and_stock_adjustment(self):
-		created = products.create_product(product_name="Test Stock Item", price=500, opening_stock=2)
+		created = products.create_product(product_name="Test Stock Item", price=500, opening_stock=2, valuation_rate=300)
 		self.addCleanup(products.delete_product, created["name"])
 		inventory.set_stock(created["item"], 12)
 		rows = inventory.get_inventory(search="Test Stock Item")

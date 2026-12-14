@@ -189,25 +189,32 @@ def create_product(
 	images: list | None = None,
 	collections: list | None = None,
 	published: bool = True,
+	valuation_rate: float | None = None,
 ) -> dict:
-	"""Create the ERPNext Item, its price and stock, and the storefront product in one step."""
+	"""Create the ERPNext Item, its price and stock, and the storefront product in one step.
+
+	Opening stock needs the cost the manager entered, as on ERPNext's own New Item form
+	(framework#436); the shop never derives a cost from the selling price.
+	"""
 	only_managers()
+	require_cost(opening_stock, valuation_rate)
 	settings = frappe.get_cached_doc("Shop Settings")
 	item_code = unique_item_code(product_name)
-	frappe.get_doc(
-		{
-			"doctype": "Item",
-			"item_code": item_code,
-			"item_name": product_name,
-			"item_group": item_group(),
-			"stock_uom": "Nos",
-			"is_stock_item": 1,
-			"description": short_description or product_name,
-		}
-	).insert(ignore_permissions=True)
+	item = {
+		"doctype": "Item",
+		"item_code": item_code,
+		"item_name": product_name,
+		"item_group": item_group(),
+		"stock_uom": "Nos",
+		"is_stock_item": 1,
+		"description": short_description or product_name,
+	}
+	if has_cost(valuation_rate):
+		item["valuation_rate"] = flt(valuation_rate)
+	frappe.get_doc(item).insert(ignore_permissions=True)
 	set_price(item_code, flt(price))
 	if flt(opening_stock) > 0:
-		receive_stock(item_code, flt(opening_stock), flt(price), settings)
+		receive_stock(item_code, flt(opening_stock), flt(valuation_rate), settings)
 	return save_product(
 		{
 			"item": item_code,
@@ -239,25 +246,57 @@ def item_group() -> str:
 	return frappe.db.get_value("Item Group", {}, "name")
 
 
-def receive_stock(item_code: str, qty: float, rate: float, settings) -> None:
-	entry = frappe.get_doc(
+def has_cost(valuation_rate) -> bool:
+	return valuation_rate not in (None, "")
+
+
+def require_cost(opening_stock, valuation_rate) -> None:
+	"""Refuse opening stock without a cost, with ERPNext's own words for the same rule."""
+	if flt(opening_stock) > 0 and not has_cost(valuation_rate):
+		frappe.throw(_("Valuation Rate is mandatory if Opening Stock entered"))
+	if has_cost(valuation_rate) and flt(valuation_rate) < 0:
+		frappe.throw(_("Valuation Rate cannot be negative."))
+
+
+def receive_stock(item_code: str, qty: float, valuation_rate: float, settings) -> None:
+	"""Post a new item's opening stock as ERPNext's Item form does: an Opening Stock
+	reconciliation against the company's Temporary Opening account, at the entered cost.
+
+	The shop posts it itself only so a Shop Manager without stock rights can use it;
+	erpnext's create_opening_stock_reconciliation inserts under the session's permissions.
+	"""
+	opening_account = frappe.db.get_value(
+		"Account",
+		{"company": settings.company, "account_type": "Temporary", "is_group": 0},
+		"name",
+	)
+	if not opening_account:
+		frappe.throw(
+			_(
+				"Please set a Temporary Opening account for company {0} to create an Opening Stock reconciliation."
+			).format(frappe.bold(settings.company))
+		)
+	reconciliation = frappe.get_doc(
 		{
-			"doctype": "Stock Entry",
-			"stock_entry_type": "Material Receipt",
+			"doctype": "Stock Reconciliation",
+			"purpose": "Opening Stock",
 			"company": settings.company,
+			"expense_account": opening_account,
 			"items": [
 				{
 					"item_code": item_code,
-					"qty": qty,
-					"t_warehouse": settings.default_warehouse,
-					"basic_rate": rate * 0.6,
-					"allow_zero_valuation_rate": 1,
+					"warehouse": settings.default_warehouse,
+					"qty": flt(qty),
+					"valuation_rate": flt(valuation_rate),
+					"allow_zero_valuation_rate": 1 if flt(valuation_rate) == 0 else 0,
 				}
 			],
 		}
 	)
-	entry.flags.ignore_permissions = True
-	entry.submit()
+	reconciliation.flags.ignore_permissions = True
+	reconciliation.insert(ignore_permissions=True)
+	reconciliation.add_comment("Comment", _("Opening Stock"))
+	reconciliation.submit()
 
 
 @frappe.whitelist(methods=["POST"])

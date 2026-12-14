@@ -33,6 +33,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Button, FormControl, call, toast } from 'frappe-ui'
+import { serverMessage } from '@/utils/aiSettings'
 
 const props = defineProps<{
 	itemCode: string
@@ -63,7 +64,8 @@ async function setStock() {
 		toast.success(`Stock set to ${result.stock}`)
 	} catch (error) {
 		draft.value = props.stock
-		toast.error('Could not update stock')
+		// ERPNext's own words, e.g. an item with no cost yet (framework#436).
+		toast.error(serverMessage(error, 'Could not update stock'))
 	} finally {
 		saving.value = false
 	}

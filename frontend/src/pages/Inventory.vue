@@ -97,6 +97,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { Badge, FormControl, Switch, call, createResource, toast } from 'frappe-ui'
+import { serverMessage } from '@/utils/aiSettings'
 
 import LucideSearch from '~icons/lucide/search'
 
@@ -173,7 +174,8 @@ async function setStock(row: InventoryRow) {
 		toast.success(`Stock set to ${result.stock}`)
 	} catch (error) {
 		row.stock = previous
-		toast.error('Could not update stock')
+		// ERPNext's own words, e.g. an item with no cost yet (framework#436).
+		toast.error(serverMessage(error, 'Could not update stock'))
 	} finally {
 		savingCode.value = ''
 	}

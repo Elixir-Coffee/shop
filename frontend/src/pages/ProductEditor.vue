@@ -142,12 +142,21 @@
 						@updated="onStockUpdated"
 						@show-variants="showVariants"
 					/>
-					<FormControl
-						v-else
-						v-model.number="form.opening_stock"
-						type="number"
-						:label="withOptions ? 'Opening stock per variant' : 'Opening stock'"
-					/>
+					<div v-else class="grid gap-4 sm:grid-cols-2">
+						<FormControl
+							v-model.number="form.opening_stock"
+							type="number"
+							:label="withOptions ? 'Opening stock per variant' : 'Opening stock'"
+						/>
+						<FormControl
+							v-if="form.opening_stock > 0"
+							v-model.number="form.valuation_rate"
+							type="number"
+							label="Cost per unit"
+							description="What one unit cost you. ERPNext values the stock at this."
+							required
+						/>
+					</div>
 				</CatalogSection>
 
 				<CatalogSection v-if="isEdit" title="Danger zone">
@@ -224,6 +233,7 @@ const form = reactive({
 	price: null as number | null,
 	compare_at_price: null as number | null,
 	opening_stock: 0,
+	valuation_rate: null as number | null,
 	highlights: '',
 	images: [] as string[],
 	collections: [] as string[],
@@ -296,6 +306,7 @@ function resetForm() {
 		price: null,
 		compare_at_price: null,
 		opening_stock: 0,
+		valuation_rate: null,
 		highlights: '',
 		images: [],
 		collections: [],
@@ -389,8 +400,17 @@ async function createFromItem() {
 	return doc.name as string
 }
 
+// Opening stock needs a cost, as on ERPNext's New Item form; the shop never guesses one (framework#436).
+function openingCost() {
+	if (!(form.opening_stock > 0)) return null
+	if (form.valuation_rate === null || (form.valuation_rate as unknown) === '')
+		throw { messages: ['Enter the cost per unit for the opening stock'] }
+	return form.valuation_rate
+}
+
 async function createFresh() {
 	if (!form.price) throw { messages: ['Price is required'] }
+	const valuationRate = openingCost()
 	if (!withOptions.value) {
 		const doc = await call('shop.api.products.create_product', {
 			product_name: form.product_name,
@@ -399,6 +419,7 @@ async function createFresh() {
 			short_description: form.short_description,
 			compare_at_price: form.compare_at_price || 0,
 			opening_stock: form.opening_stock || 0,
+			valuation_rate: valuationRate,
 			images: form.images,
 			collections: form.collections,
 			published: form.published,
@@ -412,6 +433,7 @@ async function createFresh() {
 		options: options.value,
 		price: form.price,
 		opening_stock: form.opening_stock || 0,
+		valuation_rate: valuationRate,
 		short_description: form.short_description,
 		description: form.description,
 		images: form.images,
