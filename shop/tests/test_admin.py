@@ -133,3 +133,30 @@ class TestAdminApi(IntegrationTestCase):
 		self.assertEqual(updated["auto_send_to_fulfillment"], 1)
 		self.assertEqual(updated["fulfillment_provider"], "manual")
 		self.assertTrue(updated["fulfillment_providers"])
+
+
+class TestItemSearch(IntegrationTestCase):
+	def test_the_exact_item_leads_even_among_many_near_matches(self):
+		"""small-DEF Minor 7 (framework#444): the Item form's preselect looks its item up by code;
+		with more than 20 items containing that code the exact one could miss the page.
+		Mutation: drop the exact-match lead in search_items -> this reddens."""
+		from shop.api.admin import search_items
+
+		code = f"Pick {frappe.generate_hash(length=6)}"
+		# The exact item is the oldest, so a page of the 20 newest near matches leaves it out.
+		for suffix in ["", *(f" {n}" for n in range(1, 22))]:
+			frappe.get_doc(
+				{
+					"doctype": "Item",
+					"item_code": f"{code}{suffix}",
+					"item_group": "All Item Groups",
+					"stock_uom": "Nos",
+					"is_stock_item": 0,
+				}
+			).insert(ignore_permissions=True)
+
+		found = [row.name for row in search_items(code)]
+
+		self.assertEqual(found[0], code)
+		self.assertEqual(len(found), 20)
+		self.assertEqual(len(set(found)), 20)

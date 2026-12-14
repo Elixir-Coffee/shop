@@ -95,14 +95,15 @@ def low_stock_count() -> int:
 def search_items(query: str = "") -> list[dict]:
 	only_managers()
 	filters = {"disabled": 0, "variant_of": ["is", "not set"]}
+	fields = ["name", "item_name", "item_group", "has_variants"]
 	or_filters = None
 	if query:
 		term = f"%{query}%"
 		or_filters = [["item_code", "like", term], ["item_name", "like", term]]
-	return frappe.get_all(
-		"Item",
-		filters=filters,
-		or_filters=or_filters,
-		fields=["name", "item_name", "item_group", "has_variants"],
-		limit=20,
-	)
+	found = frappe.get_all("Item", filters=filters, or_filters=or_filters, fields=fields, limit=20)
+	# The exact item always leads: the Item form's "Create shop product" preselects it by code,
+	# and on a site with more than 20 near matches it could fall outside the page (framework#444).
+	exact = frappe.get_all("Item", filters={**filters, "name": query}, fields=fields) if query else []
+	if exact:
+		found = exact + [row for row in found if row.name != query][:19]
+	return found
