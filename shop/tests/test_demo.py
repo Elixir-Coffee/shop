@@ -4,16 +4,24 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from shop import demo
+from shop.api import products
 from shop.tests.demo_data import uses_demo_data
 
 
 @uses_demo_data
 class TestDemo(IntegrationTestCase):
 	def test_setup_is_idempotent(self):
+		# A shop's own product and collection sit beside the demo catalogue (framework#438).
+		products.create_product(product_name="Shop Own Lamp", price=500)
+		frappe.get_doc({"doctype": "Shop Collection", "title": "Shop Own Picks"}).insert()
+
 		demo.setup()
 		demo.setup()
-		self.assertEqual(frappe.db.count("Shop Product"), len(demo.PRODUCTS))
-		self.assertEqual(frappe.db.count("Shop Collection"), len(demo.COLLECTIONS))
+
+		codes = [demo.demo_item_code(product) for product in demo.PRODUCTS]
+		titles = [collection["title"] for collection in demo.COLLECTIONS]
+		self.assertEqual(frappe.db.count("Shop Product", {"item": ["in", codes]}), len(demo.PRODUCTS))
+		self.assertEqual(frappe.db.count("Shop Collection", {"title": ["in", titles]}), len(demo.COLLECTIONS))
 
 	def test_setup_without_the_coupon_creates_none(self):
 		"""Mutation: setup ignores with_coupon (the agent's sample load publishes WELCOME10)."""
@@ -45,7 +53,9 @@ class TestDemo(IntegrationTestCase):
 
 	def test_published_products_have_price_and_stock(self):
 		settings = frappe.get_cached_doc("Shop Settings")
-		for product in frappe.get_all("Shop Product", filters={"published": 1}, fields=["item", "has_variants"]):
+		for product in frappe.get_all(
+			"Shop Product", filters={"published": 1}, fields=["item", "has_variants"]
+		):
 			items = (
 				frappe.get_all("Item", filters={"variant_of": product.item}, pluck="name")
 				if product.has_variants
@@ -53,6 +63,8 @@ class TestDemo(IntegrationTestCase):
 			)
 			for item_code in items:
 				self.assertTrue(
-					frappe.db.exists("Item Price", {"item_code": item_code, "price_list": settings.price_list}),
+					frappe.db.exists(
+						"Item Price", {"item_code": item_code, "price_list": settings.price_list}
+					),
 					f"no price for {item_code}",
 				)
