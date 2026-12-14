@@ -160,3 +160,27 @@ class TestItemSearch(IntegrationTestCase):
 		self.assertEqual(found[0], code)
 		self.assertEqual(len(found), 20)
 		self.assertEqual(len(set(found)), 20)
+
+	def test_a_case_or_trailing_space_variant_lists_the_exact_item_once(self):
+		"""re-review F3 (framework#444): MariaDB's _ci collation (and PAD SPACE) matches
+		`name = query` for `pick x` or `Pick x `, while the dedupe compared row.name to the query
+		in Python, case- and space-sensitively, so the picker listed the exact item twice.
+		Mutation: dedupe on `row.name != query` again -> this reddens."""
+		from shop.api.admin import search_items
+
+		code = f"Pick {frappe.generate_hash(length=6)}"
+		frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": code,
+				"item_group": "All Item Groups",
+				"stock_uom": "Nos",
+				"is_stock_item": 0,
+			}
+		).insert(ignore_permissions=True)
+
+		for query in (code.lower(), code.upper(), f"{code} "):
+			with self.subTest(query=query):
+				found = [row.name for row in search_items(query)]
+				self.assertEqual(found.count(code), 1, found)
+				self.assertEqual(found[0], code)

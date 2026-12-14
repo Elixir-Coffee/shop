@@ -105,5 +105,8 @@ def search_items(query: str = "") -> list[dict]:
 	# and on a site with more than 20 near matches it could fall outside the page (framework#444).
 	exact = frappe.get_all("Item", filters={**filters, "name": query}, fields=fields) if query else []
 	if exact:
-		found = exact + [row for row in found if row.name != query][:19]
+		# Dedupe on the name the database matched, not the typed query: `name = query` follows the
+		# column's case-insensitive collation, a Python compare does not (framework#444 F3).
+		exact_names = {row.name for row in exact}
+		found = exact + [row for row in found if row.name not in exact_names][: 20 - len(exact)]
 	return found
