@@ -4,8 +4,10 @@ The conversation, the model and the confirmations live in agent_commerce; these 
 keep the names the page calls, check the caller manages the store, and delegate.
 
 The AI assistant settings endpoints (``get_ai_settings``, ``save_ai_settings``, ``ai_spend``)
-add no check of their own: agent_commerce's ``can_manage_settings`` (Shop Manager or System
-Manager) is the one gate, so Shop and Desk can never disagree about who may change the key.
+check the caller like the rest: ``only_managers`` asks for the roles agent_commerce's
+``can_manage_settings`` does (Shop Manager or System Manager), so Shop and Desk still agree about
+who may change the key, and a site without agent_commerce refuses a stranger as one, not as a
+missing app (PR-Foundry/framework#463).
 """
 
 import frappe
@@ -71,6 +73,7 @@ def list_sessions() -> list[dict]:
 @rate_limit(limit=120, seconds=60, user_based=True)
 def get_ai_settings() -> dict:
 	"""The shop's AI account, budget and brand voice; the API keys only as ``*_set`` flags."""
+	only_managers()
 	return delegate("get_settings")
 
 
@@ -80,6 +83,7 @@ def save_ai_settings(
 	values: str | dict, api_key: str | None = None, fallback_api_key: str | None = None
 ) -> dict:
 	"""Save the AI assistant settings. A key left out (None) is kept, "" removes it."""
+	only_managers()
 	return delegate("save_settings", values=values, api_key=api_key, fallback_api_key=fallback_api_key)
 
 
@@ -87,4 +91,5 @@ def save_ai_settings(
 @rate_limit(limit=120, seconds=60, user_based=True)
 def ai_spend() -> dict:
 	"""What the store assistant has cost: the last 24 hours against the cap, and this month."""
+	only_managers()
 	return delegate("spend")

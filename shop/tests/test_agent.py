@@ -320,8 +320,45 @@ class TestAgentTools(IntegrationTestCase):
 					getattr(chat, name)(*args)
 				self.assertIn("isn't installed", str(caught.exception))
 
+	def test_ai_settings_endpoints_check_manager_first(self):
+		calls = {"get_ai_settings": (), "save_ai_settings": ({"model": "m"},), "ai_spend": ()}
+		with (
+			patch("shop.agent.chat.only_managers", side_effect=frappe.PermissionError),
+			patch("shop.agent.chat.delegate") as delegate,
+		):
+			for name, args in calls.items():
+				with self.assertRaises(frappe.PermissionError, msg=name):
+					getattr(chat, name)(*args)
+		delegate.assert_not_called()
+
+	def test_ai_settings_endpoints_refuse_a_non_manager_without_agent_commerce(self):
+		"""PR-Foundry/framework#463: a site without agent_commerce still refuses a non-manager."""
+		user = "agent-ai-settings-noapp@example.test"
+		frappe.set_user("Administrator")
+		_purge_user(user)
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": user,
+				"first_name": "AI Settings No App",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Sales User"}],
+			}
+		).insert(ignore_permissions=True)
+		without = [app for app in frappe.get_installed_apps() if app != "agent_commerce"]
+		calls = {"get_ai_settings": (), "save_ai_settings": ({"model": "m"},), "ai_spend": ()}
+		try:
+			frappe.set_user(user)
+			with patch("frappe.get_installed_apps", return_value=without):
+				for name, args in calls.items():
+					with self.assertRaises(frappe.PermissionError, msg=name):
+						getattr(chat, name)(*args)
+		finally:
+			frappe.set_user("Administrator")
+			_purge_user(user)
+
 	def test_ai_settings_endpoints_refuse_a_non_manager_through_agent_commerce(self):
-		"""Shop adds no check of its own: the refusal is agent_commerce's settings gate."""
+		"""Behind Shop's own check, agent_commerce's settings gate refuses too."""
 		shop_tools()
 		user = "agent-ai-settings-staff@example.test"
 		frappe.set_user("Administrator")
