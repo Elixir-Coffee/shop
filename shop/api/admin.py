@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import add_days, nowdate
 
-from shop.api import only_managers
+from shop.api import MANAGER_ROLES, only_managers
 from shop.storefront import pricing
 
 
@@ -9,7 +9,7 @@ from shop.storefront import pricing
 def check_app_permission() -> bool:
 	if frappe.session.user == "Administrator":
 		return True
-	return "Shop Manager" in frappe.get_roles()
+	return bool(set(MANAGER_ROLES) & set(frappe.get_roles()))
 
 
 @frappe.whitelist()
