@@ -10,7 +10,7 @@ from shop.storefront import cart as cart_module
 from shop.storefront import pricing, stock
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_checkout_summary() -> dict:
 	cart = cart_module.resolve_cart()
 	settings = frappe.get_cached_doc("Shop Settings")

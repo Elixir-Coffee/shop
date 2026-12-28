@@ -44,7 +44,7 @@ def get_order(name: str) -> dict:
 	return order_summary(order)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_order_summary(name: str, token: str | None = None) -> dict:
 	if not can_view(name, token):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)

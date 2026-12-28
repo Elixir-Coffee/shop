@@ -13,7 +13,7 @@ def form_str(key: str) -> str | None:
 	return value if isinstance(value, str) else None
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 @rate_limit(limit=60, seconds=60)
 def home() -> dict:
 	return {
@@ -23,7 +23,7 @@ def home() -> dict:
 	}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 @rate_limit(limit=60, seconds=60)
 def listing() -> dict:
 	form = {key: form_str(key) for key in ("page", "price", "collection", "search", "sort", "stock")}
@@ -160,7 +160,7 @@ def _route_slug(doctype: str) -> str | None:
 	)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 @rate_limit(limit=60, seconds=60)
 def product_page() -> dict:
 	slug = _route_slug("Shop Product")
@@ -199,7 +199,7 @@ def related_products(detail: dict) -> list:
 	return [product for product in result if product.slug != detail["slug"]][:4]
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 @rate_limit(limit=60, seconds=60)
 def collection_page() -> dict:
 	slug = _route_slug("Shop Collection")
@@ -220,22 +220,22 @@ def collection_page() -> dict:
 	}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def basic() -> dict:
 	return {"store": store_details()}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def cart_page() -> dict:
 	return {"store": store_details(), "cart": cart.get_cart()}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def checkout_page() -> dict:
 	return {"store": store_details(), **checkout.get_checkout_summary()}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def order_confirmation() -> dict:
 	order_id = form_str("order_id")
 	if not order_id:

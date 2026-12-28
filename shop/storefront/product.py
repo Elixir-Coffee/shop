@@ -4,7 +4,7 @@ from frappe.rate_limiter import rate_limit
 from shop.storefront import pricing, stock
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 @rate_limit(limit=120, seconds=60)
 def get_product(slug: str) -> dict:
 	return load_product(slug)
