@@ -5,7 +5,7 @@ from frappe.utils import add_to_date, cint, format_date, now
 REVIEWS_PER_HOUR = 10
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_reviews(product: str, start: int = 0, limit: int = 10) -> dict:
 	if not frappe.db.exists("Shop Product", {"name": product, "published": 1}):
 		frappe.throw(_("Product not found"), frappe.DoesNotExistError)

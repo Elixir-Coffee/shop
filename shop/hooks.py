@@ -35,6 +35,11 @@ override_doctype_dashboards = {"Item": "shop.item_dashboard.get_data"}
 after_install = "shop.install.after_install"
 after_migrate = "shop.install.after_migrate"
 
+doc_events = {
+	"Contact": {"validate": "shop.contact_guard.refuse_party_link"},
+	"Address": {"validate": "shop.contact_guard.refuse_party_link"},
+}
+
 on_session_creation = "shop.storefront.cart.merge_guest_cart"
 
 shop_fulfillment_providers = {

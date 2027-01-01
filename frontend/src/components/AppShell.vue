@@ -56,7 +56,7 @@
 				</div>
 			</nav>
 			<div class="border-t border-outline-gray-1 px-4 py-3">
-				<div class="truncate text-sm text-ink-gray-7">{{ session.user }}</div>
+				<div class="truncate text-sm text-ink-gray-7">{{ session.label }}</div>
 				<button class="mt-1 text-sm text-ink-gray-5 hover:text-ink-gray-8" @click="session.logout">
 					Log out
 				</button>

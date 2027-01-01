@@ -115,9 +115,12 @@ def addresses(customer: str) -> list[dict]:
 def reviews(email: str | None) -> list[dict]:
 	if not email:
 		return []
+	# Shop Review.user is the User name, a random hash for newer users
+	# (PR-Foundry/framework#461); older users are named by their email.
+	users = [email, *frappe.get_all("User", filters={"email": email}, pluck="name")]
 	return frappe.get_all(
 		"Shop Review",
-		filters={"user": email},
+		filters={"user": ["in", users]},
 		fields=["product", "rating", "title", "status", "creation"],
 		order_by="creation desc",
 		limit=10,

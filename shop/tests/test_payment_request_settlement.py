@@ -250,10 +250,47 @@ class TestSettlementEndToEnd(SettlementTestCase):
 		si.submit()
 		return si.name
 
+	def _company_bank_account(self) -> tuple[str, str]:
+		"""A company Bank Account and its ledger account. erpnext refuses to submit an Inward
+		request naming neither a company Bank Account nor a Payment Gateway (framework#460), and a
+		Bank Account needs a non-group ledger account of type Bank that no other Bank Account uses.
+		Nothing here commits; the tearDown rollback removes it."""
+		parent = frappe.db.get_value(
+			"Account", {"company": self.company, "account_type": "Bank", "is_group": 1}, "name"
+		) or frappe.db.get_value(
+			"Account", {"company": self.company, "account_name": "Bank Accounts"}, "name"
+		)
+		ledger = frappe.get_doc(
+			{
+				"doctype": "Account",
+				"account_name": f"Shop 387 Transfer {frappe.generate_hash(length=6)}",
+				"company": self.company,
+				"parent_account": parent,
+				"account_type": "Bank",
+				"account_currency": self.currency,
+				"is_group": 0,
+			}
+		).insert(ignore_permissions=True)
+		bank = frappe.get_doc(
+			{"doctype": "Bank", "bank_name": f"Shop 387 Bank {frappe.generate_hash(length=6)}"}
+		).insert(ignore_permissions=True)
+		bank_account = frappe.get_doc(
+			{
+				"doctype": "Bank Account",
+				"account_name": "Transfers",
+				"bank": bank.name,
+				"is_company_account": 1,
+				"company": self.company,
+				"account": ledger.name,
+			}
+		).insert(ignore_permissions=True)
+		return bank_account.name, ledger.name
+
 	def _payment_request(self, reference_doctype: str, reference_name: str) -> str:
-		"""A submitted Inward request with the bank account set and no gateway, so
+		"""A submitted Inward request with the company bank account set and no gateway, so
 		submit does not call out to a gateway; settlement is the code under test."""
 		ref = frappe.get_doc(reference_doctype, reference_name)
+		bank_account, ledger = self._company_bank_account()
 		pr = frappe.new_doc("Payment Request")
 		pr.update(
 			{
@@ -266,7 +303,8 @@ class TestSettlementEndToEnd(SettlementTestCase):
 				"grand_total": ref.rounded_total or ref.grand_total,
 				"party_type": "Customer",
 				"party": self.customer,
-				"payment_account": self.payment_account,
+				"bank_account": bank_account,
+				"payment_account": ledger,
 				"email_to": TEST_EMAIL,
 				"subject": f"Payment Request for {reference_name}",
 				"mute_email": 1,
