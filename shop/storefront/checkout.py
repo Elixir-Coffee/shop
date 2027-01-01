@@ -10,7 +10,7 @@ from shop.storefront import cart as cart_module
 from shop.storefront import pricing, stock
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_checkout_summary() -> dict:
 	cart = cart_module.resolve_cart()
 	settings = frappe.get_cached_doc("Shop Settings")
@@ -48,27 +48,32 @@ def checkout_prefill() -> dict:
 	user = frappe.session.user
 	if user in ("Guest", None, "Administrator"):
 		return prefill
-	prefill["email"] = user
+	from shop.storefront.orders import session_email
+
+	prefill["email"] = session_email() or ""
 	prefill["full_name"] = frappe.db.get_value("User", user, "full_name") or ""
 	from shop.storefront.orders import session_customers
 
 	customers = session_customers()
 	if not customers:
 		return prefill
-	prefill["phone"] = contact_phone(user) or ""
+	prefill["phone"] = contact_phone() or ""
 	address = last_shipping_address(customers)
 	for field, value in (address or {}).items():
 		prefill[field] = value or ""
 	return prefill
 
 
-def contact_phone(user: str) -> str | None:
-	contact = frappe.db.get_value("Contact Email", {"email_id": user}, "parent")
-	if not contact:
-		return None
-	return frappe.db.get_value("Contact", contact, "mobile_no") or frappe.db.get_value(
-		"Contact", contact, "phone"
-	)
+def contact_phone() -> str | None:
+	from shop.storefront.orders import session_contacts
+
+	for contact in session_contacts():
+		phone = frappe.db.get_value("Contact", contact, "mobile_no") or frappe.db.get_value(
+			"Contact", contact, "phone"
+		)
+		if phone:
+			return phone
+	return None
 
 
 ADDRESS_FIELDS = ("address_line1", "address_line2", "city", "state", "country", "pincode")
@@ -448,14 +453,25 @@ def get_or_create_customer(customer: dict) -> str:
 
 
 def find_customer_by_email(email: str) -> str | None:
-	contact = frappe.db.get_value("Contact Email", {"email_id": email}, "parent")
-	if not contact:
-		return None
-	return frappe.db.get_value(
-		"Dynamic Link",
-		{"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"},
-		"link_name",
+	"""The Customer a Contact holding ``email`` belongs to.
+
+	Only a Contact with a Customer Dynamic Link counts: a link-less Contact that holds
+	someone's address would otherwise hide their real Contact and make guest checkout
+	create a duplicate Customer (framework#468). Ordered so the pick is repeatable.
+	"""
+	rows = frappe.db.sql(
+		"""
+		SELECT dl.link_name
+		FROM `tabContact Email` ce
+		JOIN `tabDynamic Link` dl
+			ON dl.parent = ce.parent AND dl.parenttype = 'Contact' AND dl.link_doctype = 'Customer'
+		WHERE ce.email_id = %s AND ce.parenttype = 'Contact'
+		ORDER BY ce.creation, ce.name, dl.idx
+		LIMIT 1
+		""",
+		(email,),
 	)
+	return rows[0][0] if rows else None
 
 
 def create_contact(party: str, customer: dict, email: str):

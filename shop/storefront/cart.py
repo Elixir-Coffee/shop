@@ -12,7 +12,7 @@ ABANDON_AFTER_DAYS = 30
 DELETE_AFTER_DAYS = 90
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_cart() -> dict:
 	return cart_payload(resolve_cart())
 

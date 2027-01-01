@@ -16,7 +16,7 @@ SORT_ORDERS = {
 }
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 @rate_limit(limit=120, seconds=60)
 def get_products(
 	collection: str | None = None,
@@ -94,7 +94,7 @@ def apply_post_filters(products, price_min, price_max, in_stock):
 	return [product for product in products if keep(product)]
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def get_collections() -> list[dict]:
 	collections = frappe.get_all(
 		"Shop Collection",

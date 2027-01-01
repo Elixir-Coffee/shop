@@ -73,8 +73,10 @@ def shopper_credentials() -> dict:
 def ensure_shopper_account() -> list[str]:
 	from frappe.utils.password import update_password
 
-	if not frappe.db.exists("User", SHOPPER["email"]):
-		frappe.get_doc(
+	# Found by email: a new user is named by a random hash (PR-Foundry/framework#461).
+	user = frappe.db.get_value("User", {"email": SHOPPER["email"]}, "name")
+	if not user:
+		new_user = frappe.get_doc(
 			{
 				"doctype": "User",
 				"email": SHOPPER["email"],
@@ -83,8 +85,9 @@ def ensure_shopper_account() -> list[str]:
 				"user_type": "Website User",
 			}
 		).insert(ignore_permissions=True)
-	frappe.db.set_value("User", SHOPPER["email"], "enabled", 1)
-	update_password(SHOPPER["email"], SHOPPER["password"])
+		user = new_user.name
+	frappe.db.set_value("User", user, "enabled", 1)
+	update_password(user, SHOPPER["password"])
 	return reset_catalog() + [
 		f"Customer account {SHOPPER['email']} is ready, password below",
 	]
